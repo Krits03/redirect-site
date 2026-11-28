@@ -2,9 +2,10 @@
 
 旧域名 → 新站的客户端跳转中转页。**任意路径**都会带上原样的 path / query / hash，等待 3 秒后在**当前标签页**打开新站。
 
-目标地址在**构建时**由环境变量注入，所以同一个仓库谁都能用：
+目标地址在**构建时**由环境变量注入，变量取自**部署平台自己的构建环境变量**（不是仓库变量、不需要 CI secret），所以同一个仓库可以直接放到任何平台构建：
 
 ```bash
+# 平台侧只需要：构建命令 `node build.mjs`、输出目录 `dist`、两个环境变量
 REDIRECT_TARGET=https://example.com node build.mjs
 ```
 
@@ -22,6 +23,8 @@ REDIRECT_TARGET=https://example.com node build.mjs
 | --- | --- | --- |
 | `REDIRECT_TARGET` | `https://site.kr-zhan.top` | 新站地址，必须是 http(s)；带子路径也可以（`https://example.com/go`） |
 | `REDIRECT_DELAY` | `3000` | 等待毫秒数，页面会显示倒计时和进度条 |
+
+未配置或配置成空字符串时回退到默认值；构建日志会标明每个值来自环境变量还是默认值，方便在平台构建日志里确认注入成功。
 
 ## 用法
 
@@ -71,7 +74,22 @@ python3 -m http.server 8099 -d dist
 
 > 完整部署文档（环境变量、绑定旧域名、验证清单、回滚、故障排查）见 **[DEPLOY.md](./DEPLOY.md)**。
 
-**Dashboard 直传**：Workers & Pages → Create → Pages → Upload assets → 拖 `dist/` 进去。
+**平台构建（推荐，零凭证）**：把 Git 仓库接到平台上，构建命令 `node build.mjs`、输出目录 `dist`，目标地址配在平台的**构建环境变量**里。仓库里不需要任何 secret 或仓库变量。
+
+Cloudflare Pages 为例（Settings → Build configuration / Variables and Secrets）：
+
+| 配置项 | 值 |
+| --- | --- |
+| Build command | `node build.mjs` |
+| Build output directory | `dist` |
+| Root directory | 留空 |
+| 环境变量 `REDIRECT_TARGET` | 新站地址（Production / Preview 都配） |
+| 环境变量 `REDIRECT_DELAY` | 毫秒数，默认 `3000` |
+| 环境变量 `NODE_VERSION` | `22`（平台默认过旧时再配） |
+
+改完 Redeploy 一次；之后 push `main` 自动构建部署。Vercel / Netlify / EdgeOne 等平台同理，见 [DEPLOY.md](./DEPLOY.md#4-平台构建环境变量推荐)。
+
+**Dashboard 直传**：Workers & Pages → Create → Pages → Upload assets → 拖 `dist/` 进去（需本地先构建）。
 
 **CLI（wrangler）**：
 
@@ -81,19 +99,7 @@ pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell --branch
 ```
 
 > 本机 `cf` 1.0.0-rc.x 的 `cf pages deploy <目录>` 不接受 `--project-name`，直传用 wrangler。
-
-**GitHub Actions**（已配好 `.github/workflows/deploy.yml`，推 main 自动部署）：
-
-1. 仓库 Settings → Secrets and variables → Actions
-2. **Variables**（非机密，构建时注入）：
-   - `REDIRECT_TARGET`：新站地址，留空则用默认 `https://site.kr-zhan.top`
-   - `REDIRECT_DELAY`：等待毫秒，留空则用 `3000`
-3. **Secrets**（部署凭证）：
-   - `CLOUDFLARE_API_TOKEN`：Dashboard → My Profile → API Tokens → Create Token，模板选「Cloudflare Pages: Edit」，Account Resources 指定本账号
-   - `CLOUDFLARE_ACCOUNT_ID`：在 `cf whoami` 的 `accounts[].id` 或 Dashboard 右侧栏查
-4. 项目必须先存在：Dashboard 手动上传一次 `dist/`，或本地 `pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell`
-
-之后每次 `git push` 就自动构建 + 部署，也可以在 Actions 页面手动 `Run workflow`。
+> 直传会跳过平台构建，所以要本地先 `node build.mjs` 并确保环境变量对。
 
 ## 上线检查清单
 

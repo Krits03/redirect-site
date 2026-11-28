@@ -2,8 +2,11 @@
   "name": "pages-redirect-shell",
   "version": "1.0.0",
   "private": true,
-  "description": "旧域名 → 新域的客户端跳转中转页（构建时注入目标地址）",
+  "description": "旧域名 → 新域的客户端跳转中转页（目标地址来自部署平台的构建环境变量）",
   "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "build": "node build.mjs",
     "preview": "python3 -m http.server 8099 -d dist",
