@@ -1,4 +1,4 @@
-# pages-redirect-shell
+# site-redirect
 
 旧域名 → 新站的客户端跳转中转页。任意路径保留 path/query/hash，等待 3 秒后在**当前标签页**打开新站。
 
