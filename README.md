@@ -69,6 +69,8 @@ python3 -m http.server 8099 -d dist
 
 ## 部署
 
+> 完整部署文档（环境变量、绑定旧域名、验证清单、回滚、故障排查）见 **[DEPLOY.md](./DEPLOY.md)**。
+
 **Dashboard 直传**：Workers & Pages → Create → Pages → Upload assets → 拖 `dist/` 进去。
 
 **CLI（wrangler）**：
@@ -88,7 +90,7 @@ pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell --branch
    - `REDIRECT_DELAY`：等待毫秒，留空则用 `3000`
 3. **Secrets**（部署凭证）：
    - `CLOUDFLARE_API_TOKEN`：Dashboard → My Profile → API Tokens → Create Token，模板选「Cloudflare Pages: Edit」，Account Resources 指定本账号
-   - `CLOUDFLARE_ACCOUNT_ID`：本账号是 `9e04883baac6814cf34670b1080b2106`（也可在 Dashboard 右下角或 `cf whoami` 里查）
+   - `CLOUDFLARE_ACCOUNT_ID`：在 `cf whoami` 的 `accounts[].id` 或 Dashboard 右侧栏查
 4. 项目必须先存在：Dashboard 手动上传一次 `dist/`，或本地 `pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell`
 
 之后每次 `git push` 就自动构建 + 部署，也可以在 Actions 页面手动 `Run workflow`。
