@@ -1,0 +1,6 @@
+/*
+  Cache-Control: no-store, max-age=0
+  X-Robots-Tag: noindex, nofollow
+  Referrer-Policy: no-referrer
+  X-Frame-Options: DENY
+  X-Content-Type-Options: nosniff
