@@ -80,7 +80,18 @@ pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell --branch
 
 > 本机 `cf` 1.0.0-rc.x 的 `cf pages deploy <目录>` 不接受 `--project-name`，直传用 wrangler。
 
-**GitHub Actions**（可选）：构建时把 `REDIRECT_TARGET` 放到仓库变量里，`node build.mjs` 后部署 `dist/`。
+**GitHub Actions**（已配好 `.github/workflows/deploy.yml`，推 main 自动部署）：
+
+1. 仓库 Settings → Secrets and variables → Actions
+2. **Variables**（非机密，构建时注入）：
+   - `REDIRECT_TARGET`：新站地址，留空则用默认 `https://site.kr-zhan.top`
+   - `REDIRECT_DELAY`：等待毫秒，留空则用 `3000`
+3. **Secrets**（部署凭证）：
+   - `CLOUDFLARE_API_TOKEN`：Dashboard → My Profile → API Tokens → Create Token，模板选「Cloudflare Pages: Edit」，Account Resources 指定本账号
+   - `CLOUDFLARE_ACCOUNT_ID`：本账号是 `9e04883baac6814cf34670b1080b2106`（也可在 Dashboard 右下角或 `cf whoami` 里查）
+4. 项目必须先存在：Dashboard 手动上传一次 `dist/`，或本地 `pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell`
+
+之后每次 `git push` 就自动构建 + 部署，也可以在 Actions 页面手动 `Run workflow`。
 
 ## 上线检查清单
 
