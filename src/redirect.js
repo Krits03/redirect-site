@@ -17,8 +17,6 @@
   /* ---------- 主题：light / system / dark，与站点一致 ---------- */
   var root = document.documentElement
   var buttons = Array.prototype.slice.call(document.querySelectorAll('.theme-switch button'))
-  var hint = document.querySelector('.theme-hint')
-  var HINT = { light: '浅色主题', system: '主题跟随系统', dark: '深色主题' }
 
   function currentMode() {
     var saved = null
@@ -29,7 +27,6 @@
   function applyMode(mode) {
     if (mode === 'light' || mode === 'dark') root.dataset.theme = mode
     else delete root.dataset.theme
-    if (hint) hint.textContent = HINT[mode] || HINT.system
     buttons.forEach(function (b) {
       b.setAttribute('aria-pressed', String(b.dataset.mode === mode))
     })

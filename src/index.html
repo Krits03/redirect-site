@@ -8,6 +8,14 @@
 <link rel="canonical" href="{{TARGET}}">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<!-- 与博客同款字体：非阻塞加载（media=print 换成 all），加载失败就回退系统字体，不拖慢首屏 -->
+<link rel="preconnect" href="https://s4.zstatic.net" crossorigin>
+<link rel="preconnect" href="https://fonts.gstatic.cn" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'"
+      href="https://s4.zstatic.net/npm/inter-ui@4.1.1/inter-variable.css">
+<link rel="stylesheet" media="print" onload="this.media='all'"
+      href="https://fonts.googleapis.cn/css2?family=JetBrains+Mono:wght@100..800&display=swap">
 <script>
   // 首屏前套用主题，避免闪白；与站点一致：light / dark / system 三态
   (function () {
@@ -34,10 +42,18 @@
     --c-primary-soft: hsl(var(--hue-theme) 62% 45% / 15%);
     --c-accent: hsl(var(--hue-accent) 100% 62%);
     --ld-shadow: var(--c-bg-soft);
-    --font-basic: InterVariable, "Noto Sans SC", system-ui, sans-serif;
-    --font-monospace: "JetBrains Mono", ui-monospace, monospace;
+    --font-basic: InterVariable, "Inter", "Noto Sans SC", system-ui, sans-serif;
+    --font-monospace: "JetBrains Mono", "JetBrains Maple Mono", ui-monospace, monospace;
     --shadow-card: 0 0.2em 0.5em var(--ld-shadow);
-    color-scheme: light;
+    color-scheme: only light;
+  }
+
+  html {
+    scrollbar-color: var(--c-text-3) transparent;
+  }
+
+  ::selection {
+    background-color: var(--c-primary-soft);
   }
 
   :root[data-theme="dark"] {
@@ -190,6 +206,13 @@
 
   .foot a:hover { border-bottom-color: var(--c-primary); }
 
+  .status {
+    font-family: var(--font-monospace);
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+    color: var(--c-text-3);
+  }
+
   /* 主题切换：三态胶囊，与站点一致的 light / system / dark */
   .theme-switch {
     position: fixed;
@@ -244,7 +267,7 @@
 
     <p class="foot">
       <a id="manual" href="{{TARGET}}" rel="noopener">没反应？点这里手动前往 →</a>
-      <span class="theme-hint">主题跟随系统</span>
+      <span class="status">REDIRECTING...</span>
     </p>
   </main>
 
