@@ -1,57 +1,105 @@
 # pages-redirect-shell
 
-旧域名 → `https://site.kr-zhan.top` 的客户端跳转中转站。**任意路径**都会带上原样的 path / query / hash，在**同一标签页**打开新站。
+旧域名 → 新站的客户端跳转中转页。**任意路径**都会带上原样的 path / query / hash，等待 3 秒后在**当前标签页**打开新站。
+
+目标地址在**构建时**由环境变量注入，所以同一个仓库谁都能用：
+
+```bash
+REDIRECT_TARGET=https://example.com node build.mjs
+```
 
 ## 为什么用 HTML 而不是 `_redirects` / 301
 
-- Cloudflare Pages 的 `_redirects` 确实支持外部目标（`/blog/* https://new.domain/:splat`），但规则有上限（2000 静态 + 100 动态，合计 2100），跨域规则在部分场景/套餐下也容易被拦或需走 Bulk Redirects。
-- 跳转页只需要一个文件，不占规则配额，改目标域名不用动服务端配置。
-- 代价：语义上是 `200 + JS`，不是 301。对 SEO 的损失用 `canonical` + `noindex` 兜住；真正的永久迁移还是应该在新站确认收录后补 301。
+- Pages 的 `_redirects` 支持外部目标，但有规则上限（2000 静态 + 100 动态），跨域规则在部分套餐/场景下也容易被限制。
+- 跳转页零规则配额，换目标域名不用动服务端配置。
+- 代价是语义从 `301` 变成 `200 + JS`；这里用 `canonical` + `noindex` + `robots.txt` 兜住，真要永久迁移还是建议在新站确认收录后补 301。
 
-## 文件
+需要**服务端** 302（不加载页面、SEO 友好）的话，改用 Pages Functions 的 `_middleware.js` 或独立 Worker，见文末。
 
-| 文件 | 作用 |
-| --- | --- |
-| `index.html` | 根路径 `/` 的中转页（含样式、`meta refresh` 无 JS 兜底） |
-| `404.html` | 与 `index.html` 同内容；Pages 对未匹配路径回退到它，所以任意路径都能跳 |
-| `redirect.js` | 唯一逻辑：算目标 URL、防死循环、`location.replace` 同标签页跳转 |
-| `_headers` | `no-store` + `noindex` + `no-referrer`，避免中转页被缓存或被抓 |
-| `robots.txt` | 全站禁止抓取 |
+## 环境变量
 
-改跳转目标只改 `redirect.js` 里的 `TARGET`，并且 `index.html` 里的 `meta refresh`、`link rel=canonical`、手动链接也要一起改。
+| 变量 | 默认值 | 说明 |
+| --- | --- | --- |
+| `REDIRECT_TARGET` | `https://site.kr-zhan.top` | 新站地址，必须是 http(s)；带子路径也可以（`https://example.com/go`） |
+| `REDIRECT_DELAY` | `3000` | 等待毫秒数，页面会显示倒计时和进度条 |
 
-## 本地验证
+## 用法
 
 ```bash
-cd ~/Projects/pages-redirect-shell
-python3 -m http.server 8080
-# 打开 http://localhost:8080/some/post?x=1#top
-# 应跳到 https://site.kr-zhan.top/some/post?x=1#top
+pnpm install --ignore-workspace  # 无依赖，仅为了 pnpm 脚本别名；也可跳过
+node build.mjs                   # 用默认目标构建到 dist/
+node build.mjs --help            # 不存在，看本文件
+
+# 自定义目标 + 延迟
+REDIRECT_TARGET=https://new.example.com REDIRECT_DELAY=5000 node build.mjs
+
+# 本地预览（模拟 Pages 的 404 回退需要真实 Pages 或下面这段 python）
+python3 -m http.server 8099 -d dist
 ```
 
-想先看效果不真跳：把 `redirect.js` 里的 `DELAY` 改大（如 `3000`）或临时注释掉 `location.replace`。
+构建产物 `dist/`（已 gitignore）：
+
+| 文件 | 说明 |
+| --- | --- |
+| `index.html` | 根路径，占位符已替换 |
+| `404.html` | 与 index 同内容，Pages 对未匹配路径回退到它 → 任意路径都能跳 |
+| `config.js` | `window.REDIRECT_CONFIG = { target, delay }`，`redirect.js` 读它 |
+| `redirect.js` | 跳转逻辑：算 URL、防自跳死循环、倒计时、主题切换 |
+| `_headers` | `no-store` / `noindex` / `no-referrer` / `X-Frame-Options: DENY` |
+| `robots.txt` | `Disallow: /` |
+
+## 主题
+
+配色直接搬自博客 `app/assets/css/color.css`：`--hue-theme: 166deg`（青）、`--hue-accent: 228deg`（蓝），明暗两套 token 一致。
+
+- 默认**跟随系统**（`prefers-color-scheme`）
+- 左下角三态胶囊：浅色 / 跟随系统 / 深色，选择存 `localStorage['redirect-theme']`，与站点一致
+- 内联脚本在首屏前套用主题，避免闪白
+- 尊重 `prefers-reduced-motion`
+
+改主色只改 `src/index.html` 顶部的 `--hue-theme` / `--hue-accent`。
+
+## 跳转行为
+
+- `location.replace()`：同标签页，不留历史，后退不会回到中转页
+- `/index.html` 归一成 `/`，其余路径原样保留
+- 已在新站域下则不跳（防死循环）
+- 倒计时 `3 → 2 → 1`，进度条 3 秒走满
+- 无 JS 时由 `<meta http-equiv="refresh" content="3; url=...">` 兜底跳首页
 
 ## 部署
 
-**方式一：Dashboard 直传（最省事）**
+**Dashboard 直传**：Workers & Pages → Create → Pages → Upload assets → 拖 `dist/` 进去。
 
-Cloudflare Dashboard → Workers & Pages → Create → Pages → Upload assets → 把本目录（`index.html`、`404.html`、`redirect.js`、`_headers`、`robots.txt`）拖进去 → 项目名随意 → 绑定旧域名。
-
-**方式二：CLI**
-
-本机 `cf` 1.0.0-rc.x 的 `cf pages deploy <目录>` **不接受项目名参数**（实测 `--project-name` 报 `Unknown arguments: project-name`），所以直传用 wrangler 更稳：
+**CLI（wrangler）**：
 
 ```bash
-cd ~/Projects/pages-redirect-shell
-pnpm dlx wrangler pages deploy . --project-name pages-redirect-shell --branch main
+node build.mjs
+pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell --branch main
 ```
 
-或者先用 `cf pages create` 建项目、再用 Dashboard 上传产物。
+> 本机 `cf` 1.0.0-rc.x 的 `cf pages deploy <目录>` 不接受 `--project-name`，直传用 wrangler。
 
-## 绑定旧域名后的检查清单
+**GitHub Actions**（可选）：构建时把 `REDIRECT_TARGET` 放到仓库变量里，`node build.mjs` 后部署 `dist/`。
+
+## 上线检查清单
 
 1. `curl -I https://旧域名/任意路径` → 200，`cache-control: no-store`，`x-robots-tag: noindex`
-2. 浏览器打开带参数的深链接 → 落到新站同一路径
-3. 后退键 → 不该回到中转页（`location.replace` 已处理）
-4. `https://旧域名/robots.txt` → `Disallow: /`
-5. 旧域名若在 Cloudflare 上，确认 DNS 指向 Pages（CNAME）且没被 Redirect Rules 抢先拦截
+2. 浏览器开带参数的深链接 → 3 秒后落到新站同一路径
+3. 点左下角切换明暗 → 无闪烁、刷新后保持
+4. 后退键 → 不回中转页
+5. `https://旧域名/robots.txt` → `Disallow: /`
+
+## 想改成服务端 302
+
+Pages Functions（不新建项目，跑在 Workers 上）：
+
+```js
+// 项目根目录 _middleware.js
+export const onRequest = ({ request }) => {
+  const url = new URL(request.url)
+  return Response.redirect(`https://site.kr-zhan.top${url.pathname}${url.search}`, 302)
+}
+```
+
+独立 Worker 同理，`wrangler deploy` 后绑旧域名即可。hash 不会发给服务器，由浏览器自动带过去。
