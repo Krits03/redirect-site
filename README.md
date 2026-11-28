@@ -1,124 +1,113 @@
 # pages-redirect-shell
 
-旧域名 → 新站的客户端跳转中转页。**任意路径**都会带上原样的 path / query / hash，等待 3 秒后在**当前标签页**打开新站。
+旧域名 → 新站的客户端跳转中转页。任意路径保留 path/query/hash，等待 3 秒后在**当前标签页**打开新站。
 
-目标地址在**构建时**由环境变量注入，变量取自**部署平台自己的构建环境变量**（不是仓库变量、不需要 CI secret），所以同一个仓库可以直接放到任何平台构建：
+目标地址来自**部署平台的构建环境变量**，仓库里没有 secret、也不依赖某个平台的 CI 变量，所以同一份仓库可以直接搬到任何静态托管平台。
+
+## 快速开始
 
 ```bash
-# 平台侧只需要：构建命令 `node build.mjs`、输出目录 `dist`、两个环境变量
-REDIRECT_TARGET=https://example.com node build.mjs
+node build.mjs                # 用默认目标构建到 dist/
+python3 -m http.server 8099 -d dist   # 本地预览
 ```
 
-## 为什么用 HTML 而不是 `_redirects` / 301
-
-- Pages 的 `_redirects` 支持外部目标，但有规则上限（2000 静态 + 100 动态），跨域规则在部分套餐/场景下也容易被限制。
-- 跳转页零规则配额，换目标域名不用动服务端配置。
-- 代价是语义从 `301` 变成 `200 + JS`；这里用 `canonical` + `noindex` + `robots.txt` 兜住，真要永久迁移还是建议在新站确认收录后补 301。
-
-需要**服务端** 302（不加载页面、SEO 友好）的话，改用 Pages Functions 的 `_middleware.js` 或独立 Worker，见文末。
-
-## 环境变量
-
-| 变量 | 默认值 | 说明 |
-| --- | --- | --- |
-| `REDIRECT_TARGET` | `https://site.kr-zhan.top` | 新站地址，必须是 http(s)；带子路径也可以（`https://example.com/go`） |
-| `REDIRECT_DELAY` | `3000` | 等待毫秒数，页面会显示倒计时和进度条 |
-
-未配置或配置成空字符串时回退到默认值；构建日志会标明每个值来自环境变量还是默认值，方便在平台构建日志里确认注入成功。
-
-## 用法
-
 ```bash
-pnpm install --ignore-workspace  # 无依赖，仅为了 pnpm 脚本别名；也可跳过
-node build.mjs                   # 用默认目标构建到 dist/
-node build.mjs --help            # 不存在，看本文件
-
-# 自定义目标 + 延迟
 REDIRECT_TARGET=https://new.example.com REDIRECT_DELAY=5000 node build.mjs
-
-# 本地预览（模拟 Pages 的 404 回退需要真实 Pages 或下面这段 python）
-python3 -m http.server 8099 -d dist
 ```
 
-构建产物 `dist/`（已 gitignore）：
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `REDIRECT_TARGET` | `https://site.kr-zhan.top` | 新站地址，必须 http(s)，可带子路径 |
+| `REDIRECT_DELAY` | `3000` | 等待毫秒数，驱动倒计时与进度条 |
+
+未配置或为空字符串时回退默认值；构建日志会标明每个值来自环境变量还是默认值。URL 非法、延迟为负、占位符未替换都会直接构建失败。
+
+产物 `dist/`（已 gitignore）：
 
 | 文件 | 说明 |
 | --- | --- |
 | `index.html` | 根路径，占位符已替换 |
-| `404.html` | 与 index 同内容，Pages 对未匹配路径回退到它 → 任意路径都能跳 |
-| `config.js` | `window.REDIRECT_CONFIG = { target, delay }`，`redirect.js` 读它 |
-| `redirect.js` | 跳转逻辑：算 URL、防自跳死循环、倒计时、主题切换 |
-| `_headers` | `no-store` / `noindex` / `no-referrer` / `X-Frame-Options: DENY` |
+| `404.html` | 与 index 同内容，平台 404 回退到它 → 任意路径都能跳 |
+| `config.js` | `window.REDIRECT_CONFIG = { target, delay }` |
+| `redirect.js` | 跳转逻辑、倒计时、明暗主题切换 |
+| `_headers` | `no-store` / `noindex` / `no-referrer`（Cloudflare 专有） |
 | `robots.txt` | `Disallow: /` |
-
-## 主题
-
-配色直接搬自博客 `app/assets/css/color.css`：`--hue-theme: 166deg`（青）、`--hue-accent: 228deg`（蓝），明暗两套 token 一致。
-
-- 默认**跟随系统**（`prefers-color-scheme`）
-- 左下角三态胶囊：浅色 / 跟随系统 / 深色，选择存 `localStorage['redirect-theme']`，与站点一致
-- 内联脚本在首屏前套用主题，避免闪白
-- 尊重 `prefers-reduced-motion`
-
-改主色只改 `src/index.html` 顶部的 `--hue-theme` / `--hue-accent`。
-
-## 跳转行为
-
-- `location.replace()`：同标签页，不留历史，后退不会回到中转页
-- `/index.html` 归一成 `/`，其余路径原样保留
-- 已在新站域下则不跳（防死循环）
-- 倒计时 `3 → 2 → 1`，进度条 3 秒走满
-- 无 JS 时由 `<meta http-equiv="refresh" content="3; url=...">` 兜底跳首页
 
 ## 部署
 
-> 完整部署文档（环境变量、绑定旧域名、验证清单、回滚、故障排查）见 **[DEPLOY.md](./DEPLOY.md)**。
+把仓库接到平台，构建命令 `node build.mjs`、输出目录 `dist`，变量配到平台的**构建环境变量**（Production/Preview 都配）。改完 Redeploy 一次，之后 push 自动部署。
 
-**平台构建（推荐，零凭证）**：把 Git 仓库接到平台上，构建命令 `node build.mjs`、输出目录 `dist`，目标地址配在平台的**构建环境变量**里。仓库里不需要任何 secret 或仓库变量。
+| 平台 | 构建命令 | 输出目录 | 变量配在哪 |
+| --- | --- | --- | --- |
+| Cloudflare Pages | `node build.mjs` | `dist` | Settings → Variables and Secrets |
+| Vercel | `node build.mjs` | `dist` | Settings → Environment Variables |
+| Netlify | `node build.mjs` | `dist` | Build & deploy → Environment variables |
+| EdgeOne Pages | `node build.mjs` | `dist` | 项目 → 构建配置 → 环境变量 |
 
-Cloudflare Pages 为例（Settings → Build configuration / Variables and Secrets）：
+Cloudflare 用 `cf` 一次性配好（等价于上表）：
 
-| 配置项 | 值 |
-| --- | --- |
-| Build command | `node build.mjs` |
-| Build output directory | `dist` |
-| Root directory | 留空 |
-| 环境变量 `REDIRECT_TARGET` | 新站地址（Production / Preview 都配） |
-| 环境变量 `REDIRECT_DELAY` | 毫秒数，默认 `3000` |
-| 环境变量 `NODE_VERSION` | `22`（平台默认过旧时再配） |
+```bash
+ENVS='{"REDIRECT_TARGET":{"value":"https://site.kr-zhan.top"},"REDIRECT_DELAY":{"value":"3000"},"NODE_VERSION":{"value":"22"}}'
+cf pages edit <项目名> \
+  --build-config-build-command "node build.mjs" \
+  --build-config-destination-dir "dist" \
+  --deployment-configs-production-env-vars "$ENVS" \
+  --deployment-configs-preview-env-vars "$ENVS"
+```
 
-改完 Redeploy 一次；之后 push `main` 自动构建部署。Vercel / Netlify / EdgeOne 等平台同理，见 [DEPLOY.md](./DEPLOY.md#4-平台构建环境变量推荐)。
+> 构建命令/输出目录**不能留空**：留空会把整个仓库当静态站发布，根路径 404（`index.html` 在 `src/`），同时 `README.md`、`build.mjs` 对外可访问。
 
-**Dashboard 直传**：Workers & Pages → Create → Pages → Upload assets → 拖 `dist/` 进去（需本地先构建）。
-
-**CLI（wrangler）**：
+不接 Git 集成时手动部署：
 
 ```bash
 node build.mjs
-pnpm dlx wrangler pages deploy dist --project-name pages-redirect-shell --branch main
+pnpm dlx wrangler pages deploy dist --project-name <项目名> --branch main
+# 或 Dashboard → Pages → Upload assets → 拖 dist/ 里的文件
 ```
 
-> 本机 `cf` 1.0.0-rc.x 的 `cf pages deploy <目录>` 不接受 `--project-name`，直传用 wrangler。
-> 直传会跳过平台构建，所以要本地先 `node build.mjs` 并确保环境变量对。
+## 跳转与主题
 
-## 上线检查清单
+- `location.replace()` 同标签页跳转，不留历史，后退不回中转页
+- `/index.html` 归一成 `/`，其余路径原样保留；已在新站域下不跳
+- 无 JS 时由 `meta refresh` 兜底跳首页
+- 配色取自博客 `app/assets/css/color.css`（`--hue-theme: 166deg` 青 / `--hue-accent: 228deg` 蓝）
+- 默认跟随系统，左下角三态切换（浅色/系统/深色），存 `localStorage`，首屏前套用不闪白
 
-1. `curl -I https://旧域名/任意路径` → 200，`cache-control: no-store`，`x-robots-tag: noindex`
-2. 浏览器开带参数的深链接 → 3 秒后落到新站同一路径
-3. 点左下角切换明暗 → 无闪烁、刷新后保持
-4. 后退键 → 不回中转页
-5. `https://旧域名/robots.txt` → `Disallow: /`
+## 上线验证
 
-## 想改成服务端 302
-
-Pages Functions（不新建项目，跑在 Workers 上）：
-
-```js
-// 项目根目录 _middleware.js
-export const onRequest = ({ request }) => {
-  const url = new URL(request.url)
-  return Response.redirect(`https://site.kr-zhan.top${url.pathname}${url.search}`, 302)
-}
+```bash
+OLD=https://old.example.com
+curl -sI "$OLD/" | grep -iE 'cache-control|x-robots-tag'      # no-store + noindex
+curl -s -o /dev/null -w '%{http_code}\n' "$OLD/any/path?x=1"  # 404 + 我们的页面
+curl -s -o /dev/null -w '%{http_code}\n' "$OLD/README.md"     # 期望 404
+curl -s "$OLD/robots.txt"                                      # Disallow: /
 ```
 
-独立 Worker 同理，`wrangler deploy` 后绑旧域名即可。hash 不会发给服务器，由浏览器自动带过去。
+浏览器再确认：3 秒后落到新站同一路径（带参数）、主题切换不闪、后退不回中转页。
+
+## 故障排查
+
+| 现象 | 原因 → 处理 |
+| --- | --- |
+| 根路径 404 但 `/README.md` 能打开 | 构建命令/输出目录留空 → 补上并 Redeploy |
+| 构建日志显示 `(默认值)` | 变量没进构建环境 → 核对名称、写在 Production/Preview、保存后重新部署 |
+| 改了变量页面没变 | 变量是构建时注入 → 重新构建部署，刷新缓存无用 |
+| `✗ REDIRECT_TARGET` / `✗ 还有未替换的占位符` | URL 缺协议 / 模板新增了未映射占位符 |
+| 平台 Node 太旧 | 加环境变量 `NODE_VERSION=22` |
+| 绑定域名后超时或跳旧站 | 旧 Worker Route / Redirect Rule / Bulk Redirect 抢占 → 先删 |
+
+## 维护
+
+- 改目标/延迟：改平台环境变量 → 重新部署，不动仓库
+- 改配色：`src/index.html` 顶部 `--hue-theme` / `--hue-accent`
+- 零运行时依赖；`_headers` 仅 Cloudflare 认，其它平台自行加响应头
+- 想改成服务端 302（SEO 更好）：在项目根放 `_middleware.js`
+
+  ```js
+  export const onRequest = ({ request }) => {
+    const url = new URL(request.url)
+    return Response.redirect(`https://site.kr-zhan.top${url.pathname}${url.search}`, 302)
+  }
+  ```
+
+- 部署数超过 100 的 Pages 项目删不掉，清理用 `pages-prune` / `pages-nuke`
